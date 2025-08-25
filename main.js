@@ -18,8 +18,6 @@ let originalMaterial = {};
 let isAnimating = false;
 
 // UI-Elemente
-const fullscreenBtn = document.getElementById('fullscreenBtn');
-const resetViewBtn = document.getElementById('resetViewBtn');
 const canvas = document.getElementById('canvas');
 const canvasContainer = document.getElementById('canvasContainer');
 
@@ -31,9 +29,9 @@ function init() {
     // Three.js Scene Setup
     scene = new THREE.Scene();
     
-    // Kamera - Quadratisches Aspect Ratio für Mobile
-    const size = Math.min(window.innerWidth, window.innerHeight);
-    camera = new THREE.PerspectiveCamera(75, 1, 0.1, 100);
+    // Kamera - 9:16 Format für Smartphone hochkant
+    const aspectRatio = window.innerWidth / window.innerHeight;
+    camera = new THREE.PerspectiveCamera(75, aspectRatio, 0.1, 100);
     camera.position.set(0, 0, 5);
     
     // Renderer mit iOS-Optimierungen
@@ -46,7 +44,7 @@ function init() {
     
     // Wichtig: DPR auf max. 2 begrenzen für iOS Performance
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(size, size);
+    renderer.setSize(window.innerWidth, window.innerHeight);
     
     // Farbmanagement für realistische Darstellung
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -163,10 +161,10 @@ function createCentralObject() {
     
     // Original-Material-Eigenschaften speichern für Interaktionen
     originalMaterial = {
-        color: material.color.getHex(),
+        color: material.color.clone(),
         metalness: material.metalness,
         roughness: material.roughness,
-        emissive: material.emissive.getHex()
+        emissive: material.emissive.clone()
     };
     
     centralObject = new THREE.Mesh(geometry, material);
@@ -189,9 +187,7 @@ function setupEventListeners() {
     // Mouse-Events für Desktop
     renderer.domElement.addEventListener('mousedown', onMouseDown, false);
     
-    // UI-Button Events
-    fullscreenBtn.addEventListener('click', toggleFullscreen);
-    resetViewBtn.addEventListener('click', resetView);
+    // Keine UI-Buttons mehr
     
     // Verhindere Kontext-Menü auf der Canvas
     renderer.domElement.addEventListener('contextmenu', function(e) {
@@ -237,23 +233,25 @@ function triggerTouchInteraction() {
     animateProperty(centralObject.scale, 'z', 1, targetScale, 200, 'easeOutElastic')
         .then(() => animateProperty(centralObject.scale, 'z', targetScale, 1, 300, 'easeInOutQuad'));
     
-    // Material-Shift: Metallischer Glanz
-    const tempColor = new THREE.Color(0xffffff);
-    animateProperty(material.color, 'r', material.color.r, tempColor.r, 300, 'easeOutQuad')
-        .then(() => animateProperty(material.color, 'r', tempColor.r, originalMaterial.color >> 16 & 255, 300, 'easeInQuad'));
+    // Material-Shift: Subtiler Glanz ohne Farbverlust
+    // Leichter emissive Effekt für Glanz
+    const targetEmissive = new THREE.Color(0x222244);
+    animateProperty(material.emissive, 'r', material.emissive.r, targetEmissive.r, 300, 'easeOutQuad')
+        .then(() => animateProperty(material.emissive, 'r', targetEmissive.r, originalMaterial.emissive.r, 400, 'easeInQuad'));
     
-    animateProperty(material.color, 'g', material.color.g, tempColor.g, 300, 'easeOutQuad')
-        .then(() => animateProperty(material.color, 'g', tempColor.g, (originalMaterial.color >> 8) & 255, 300, 'easeInQuad'));
+    animateProperty(material.emissive, 'g', material.emissive.g, targetEmissive.g, 300, 'easeOutQuad')
+        .then(() => animateProperty(material.emissive, 'g', targetEmissive.g, originalMaterial.emissive.g, 400, 'easeInQuad'));
     
-    animateProperty(material.color, 'b', material.color.b, tempColor.b, 300, 'easeOutQuad')
-        .then(() => animateProperty(material.color, 'b', tempColor.b, originalMaterial.color & 255, 300, 'easeInQuad'));
+    animateProperty(material.emissive, 'b', material.emissive.b, targetEmissive.b, 300, 'easeOutQuad')
+        .then(() => animateProperty(material.emissive, 'b', targetEmissive.b, originalMaterial.emissive.b, 400, 'easeInQuad'));
     
-    // Metalness/Roughness Animation
-    animateProperty(material, 'metalness', originalMaterial.metalness, 0.95, 300, 'easeOutQuad')
-        .then(() => animateProperty(material, 'metalness', 0.95, originalMaterial.metalness, 300, 'easeInQuad'));
+    // Metalness Animation (subtiler)
+    animateProperty(material, 'metalness', originalMaterial.metalness, 0.85, 300, 'easeOutQuad')
+        .then(() => animateProperty(material, 'metalness', 0.85, originalMaterial.metalness, 400, 'easeInQuad'));
     
-    animateProperty(material, 'roughness', originalMaterial.roughness, 0.1, 300, 'easeOutQuad')
-        .then(() => animateProperty(material, 'roughness', 0.1, originalMaterial.roughness, 300, 'easeInQuad'))
+    // Roughness Animation (weniger extrem)
+    animateProperty(material, 'roughness', originalMaterial.roughness, 0.2, 300, 'easeOutQuad')
+        .then(() => animateProperty(material, 'roughness', 0.2, originalMaterial.roughness, 400, 'easeInQuad'))
         .then(() => { isAnimating = false; });
     
     console.log('Touch interaction triggered');
@@ -298,33 +296,18 @@ function animateProperty(obj, prop, from, to, duration, easing = 'linear') {
 }
 
 function onWindowResize() {
-    const size = Math.min(window.innerWidth, window.innerHeight);
-    
-    // Canvas bleibt quadratisch
-    renderer.setSize(size, size);
-    camera.aspect = 1;
+    // Canvas füllt kompletten Bildschirm (9:16 Format)
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     
     // DPR-Limit beibehalten
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     
-    console.log('Window resized:', size);
+    console.log('Window resized:', window.innerWidth, 'x', window.innerHeight);
 }
 
-function toggleFullscreen() {
-    if (!document.fullscreenElement) {
-        canvasContainer.requestFullscreen().catch(err => {
-            console.log('Fullscreen error:', err);
-        });
-    } else {
-        document.exitFullscreen();
-    }
-}
-
-function resetView() {
-    controls.reset();
-    console.log('View reset');
-}
+// UI-Funktionen entfernt da keine Buttons mehr vorhanden
 
 function animate() {
     requestAnimationFrame(animate);
